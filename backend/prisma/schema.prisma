@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CLIENT
+  EMPLOYEE
+  ADMIN
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  phone     String?
+  role      UserRole @default(CLIENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employeeProfile Employee?
+  appointments    Appointment[] @relation("ClientAppointments")
+}
+
+model Employee {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position    String
+  bio         String?
+  avatarUrl   String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  services     Service[]
+  schedules    Schedule[]
+  appointments Appointment[] @relation("EmployeeAppointments")
+}
+
+model Service {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  duration    Int      // Duration in minutes
+  price       Decimal  @db.Decimal(10, 2)
+  colorCode   String?  @default("#6366f1")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  employees   Employee[]
+  appointments Appointment[]
+}
+
+model Schedule {
+  id         String    @id @default(uuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  dayOfWeek  DayOfWeek
+  startTime  String    // Format: "HH:mm" (24h) e.g., "09:00"
+  endTime    String    // Format: "HH:mm" (24h) e.g., "17:00"
+  isWorking  Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([employeeId, dayOfWeek])
+}
+
+model Appointment {
+  id         String            @id @default(uuid())
+  clientId   String?
+  client     User?             @relation("ClientAppointments", fields: [clientId], references: [id], onDelete: SetNull)
+  
+  // For unauthenticated/guest bookings
+  guestName  String?
+  guestEmail String?
+  guestPhone String?
+
+  employeeId String
+  employee   Employee          @relation("EmployeeAppointments", fields: [employeeId], references: [id], onDelete: Cascade)
+  
+  serviceId  String
+  service    Service           @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  
+  startTime  DateTime
+  endTime    DateTime
+  status     AppointmentStatus @default(PENDING)
+  notes      String?           @db.Text
+  
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@unique([employeeId, startTime])
+  @@index([employeeId, status])
+  @@index([startTime, endTime])
+}
